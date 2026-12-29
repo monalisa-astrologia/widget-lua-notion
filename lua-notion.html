@@ -1,0 +1,290 @@
+<!DOCTYPE html>
+<html lang="pt-BR">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>Fase Lunar de Agora — Notion Widget</title>
+  <style>
+    /* Se você tiver os arquivos de fonte hospedados, pode apontar o url() aqui */
+    @font-face {
+      font-family: "Roca One Custom";
+      src: local("Roca One Thin"), local("Roca One");
+      font-weight: 300;
+      font-style: normal;
+      font-display: swap;
+    }
+    @font-face {
+      font-family: "TAN Pearl Custom";
+      src: local("TAN Pearl");
+      font-weight: 400;
+      font-style: normal;
+      font-display: swap;
+    }
+
+    :root {
+      --bg: #FAFAFA;
+      --purple: #6940A5;
+      --purple-deep: #4A2B78;
+      --blue-deep: #1E2447;
+      --muted: #5A5F7A;
+      --border: rgba(105, 64, 165, 0.16);
+      --moon-dark: #4A2B78;
+      --moon-light: #EAE2F8;
+      --font-display: "Roca One Custom", "Roca One", Georgia, "Times New Roman", serif;
+      --font-body: "TAN Pearl Custom", "TAN Pearl", "Playfair Display", Georgia, serif;
+    }
+
+    * { box-sizing: border-box; margin: 0; padding: 0; }
+
+    html, body {
+      background: var(--bg);
+      color: var(--blue-deep);
+      font-family: var(--font-body);
+      min-height: 100%;
+      display: flex;
+      align-items: center;
+      justify-content: center;
+      padding: 20px;
+    }
+
+    .widget {
+      width: 100%;
+      max-width: 380px;
+      text-align: center;
+      display: flex;
+      flex-direction: column;
+      align-items: center;
+      gap: 14px;
+    }
+
+    .eyebrow {
+      font-size: 11px;
+      letter-spacing: 0.2em;
+      text-transform: uppercase;
+      color: var(--purple);
+      font-weight: 600;
+    }
+
+    .moon-wrap {
+      width: 112px;
+      height: 112px;
+      border-radius: 50%;
+      padding: 5px;
+      background: linear-gradient(145deg, rgba(105,64,165,0.22), rgba(30,36,71,0.12));
+      display: flex;
+      align-items: center;
+      justify-content: center;
+    }
+
+    canvas#moon {
+      width: 100%;
+      height: 100%;
+      border-radius: 50%;
+      display: block;
+    }
+
+    .phase-title {
+      font-family: var(--font-display);
+      font-weight: 300;
+      font-size: 30px;
+      line-height: 1.15;
+      color: var(--purple);
+    }
+
+    .meta {
+      font-size: 14px;
+      color: var(--blue-deep);
+      line-height: 1.5;
+    }
+
+    .meta strong {
+      color: var(--purple-deep);
+      font-weight: 600;
+    }
+
+    .divider {
+      width: 120px;
+      height: 1px;
+      background: var(--border);
+      margin: 2px 0;
+    }
+
+    .next-grid {
+      width: 100%;
+      display: grid;
+      grid-template-columns: 1fr 1fr;
+      gap: 12px;
+    }
+
+    .next-label {
+      font-size: 10px;
+      letter-spacing: 0.14em;
+      text-transform: uppercase;
+      color: var(--muted);
+      margin-bottom: 4px;
+    }
+
+    .next-date {
+      font-family: var(--font-display);
+      font-size: 15px;
+      color: var(--blue-deep);
+    }
+
+    .next-sub {
+      font-size: 12px;
+      color: var(--purple);
+      margin-top: 2px;
+    }
+
+    .badge {
+      font-size: 11px;
+      color: var(--purple-deep);
+      background: rgba(105, 64, 165, 0.08);
+      border: 1px solid var(--border);
+      border-radius: 999px;
+      padding: 4px 12px;
+    }
+
+    .tz {
+      font-size: 11px;
+      color: var(--muted);
+    }
+  </style>
+</head>
+<body>
+  <main class="widget">
+    <div class="eyebrow">Fase Lunar de Agora</div>
+
+    <div class="moon-wrap">
+      <canvas id="moon" width="220" height="220" aria-label="Ilustração da fase atual da lua"></canvas>
+    </div>
+
+    <h1 class="phase-title" id="phaseName">Carregando...</h1>
+
+    <div class="meta" id="phaseMeta"></div>
+
+    <div class="divider"></div>
+
+    <div class="next-grid">
+      <div>
+        <div class="next-label">Próxima Lua Nova</div>
+        <div class="next-date" id="nextNewDate">—</div>
+        <div class="next-sub" id="nextNewDays">—</div>
+      </div>
+      <div>
+        <div class="next-label">Próxima Lua Cheia</div>
+        <div class="next-date" id="nextFullDate">—</div>
+        <div class="next-sub" id="nextFullDays">—</div>
+      </div>
+    </div>
+
+    <div class="badge">visão do hemisfério sul</div>
+    <div class="tz">Horários em America/Sao_Paulo</div>
+  </main>
+
+  <script>
+    const SYNODIC = 29.530588853;
+    // Referência astronômica aproximada de Lua Nova (UTC)
+    const KNOWN_NEW_MOON = Date.UTC(2000, 0, 6, 18, 14, 0);
+
+    function getMoonData(now = new Date()) {
+      const daysSince = (now.getTime() - KNOWN_NEW_MOON) / 86400000;
+      const cycle = ((daysSince % SYNODIC) + SYNODIC) % SYNODIC;
+      const phase = cycle / SYNODIC; // 0..1
+
+      const illumination = Math.round(((1 - Math.cos(2 * Math.PI * phase)) / 2) * 100);
+      const waxing = phase < 0.5;
+
+      let name = "Lua Cheia";
+      if (phase < 0.03 || phase >= 0.97) name = "Lua Nova";
+      else if (phase < 0.22) name = "Lua Crescente";
+      else if (phase < 0.28) name = "Quarto Crescente";
+      else if (phase < 0.47) name = "Gibosa Crescente";
+      else if (phase < 0.53) name = "Lua Cheia";
+      else if (phase < 0.72) name = "Gibosa Minguante";
+      else if (phase < 0.78) name = "Quarto Minguante";
+      else name = "Lua Minguante";
+
+      const daysToNew = ((SYNODIC - cycle) % SYNODIC);
+      const fullCyclePos = (cycle + SYNODIC / 2) % SYNODIC;
+      const daysToFull = ((SYNODIC - fullCyclePos) % SYNODIC);
+
+      const nextNew = new Date(now.getTime() + daysToNew * 86400000);
+      const nextFull = new Date(now.getTime() + daysToFull * 86400000);
+
+      return { phase, illumination, waxing, name, daysToNew, daysToFull, nextNew, nextFull };
+    }
+
+    function drawSouthernMoon(phase) {
+      const canvas = document.getElementById("moon");
+      const ctx = canvas.getContext("2d");
+      const w = canvas.width;
+      const h = canvas.height;
+      const r = w / 2 - 4;
+      const cx = w / 2;
+      const cy = h / 2;
+
+      ctx.clearRect(0, 0, w, h);
+
+      // Base escura (lado sem luz)
+      const gradDark = ctx.createRadialGradient(cx - r * 0.3, cy - r * 0.3, r * 0.1, cx, cy, r);
+      gradDark.addColorStop(0, "#6940A5");
+      gradDark.addColorStop(1, "#351C5B");
+      ctx.fillStyle = gradDark;
+      ctx.beginPath();
+      ctx.arc(cx, cy, r, 0, Math.PI * 2);
+      ctx.fill();
+
+      // Parte iluminada (invertida horizontalmente para o hemisfério sul)
+      const k = Math.cos(2 * Math.PI * phase); // +1 nova, -1 cheia
+      const waxing = phase < 0.5;
+      const litOnLeft = !waxing; // no hemisfério sul, crescente ilumina à esquerda e minguante à direita
+
+      ctx.save();
+      ctx.beginPath();
+      ctx.arc(cx, cy, r, 0, Math.PI * 2);
+      ctx.clip();
+
+      ctx.fillStyle = "#EAE2F8";
+      ctx.beginPath();
+      if (litOnLeft) {
+        ctx.arc(cx, cy, r, Math.PI / 2, (3 * Math.PI) / 2, false);
+        ctx.ellipse(cx, cy, Math.abs(k) * r, r, 0, (3 * Math.PI) / 2, Math.PI / 2, k > 0);
+      } else {
+        ctx.arc(cx, cy, r, -Math.PI / 2, Math.PI / 2, false);
+        ctx.ellipse(cx, cy, Math.abs(k) * r, r, 0, Math.PI / 2, -Math.PI / 2, k > 0);
+      }
+      ctx.closePath();
+      ctx.fill();
+      ctx.restore();
+    }
+
+    function fmtDate(date) {
+      return new Intl.DateTimeFormat("pt-BR", {
+        timeZone: "America/Sao_Paulo",
+        day: "numeric",
+        month: "short",
+        hour: "2-digit",
+        minute: "2-digit"
+      }).format(date);
+    }
+
+    function render() {
+      const data = getMoonData(new Date());
+      drawSouthernMoon(data.phase);
+
+      document.getElementById("phaseName").textContent = data.name;
+      document.getElementById("phaseMeta").innerHTML =
+        `<strong>${data.illumination}%</strong> iluminada · ${data.waxing ? "crescente" : "minguante"}`;
+
+      document.getElementById("nextNewDate").textContent = fmtDate(data.nextNew);
+      document.getElementById("nextNewDays").textContent = `em ${Math.max(1, Math.round(data.daysToNew))} dias`;
+
+      document.getElementById("nextFullDate").textContent = fmtDate(data.nextFull);
+      document.getElementById("nextFullDays").textContent = `em ${Math.max(1, Math.round(data.daysToFull))} dias`;
+    }
+
+    render();
+  </script>
+</body>
+</html>
